@@ -8,6 +8,22 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+// 直接声明控制台代码页 API，避免 <windows.h> 在 using namespace std 下与 std::byte 冲突。
+extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int code_page);
+extern "C" __declspec(dllimport) unsigned int __stdcall GetConsoleOutputCP(void);
+
+// 进入时切到 UTF-8 输出代码页，退出时恢复原代码页。
+struct ConsoleUtf8Guard {
+    unsigned int old_code_page;
+    ConsoleUtf8Guard() : old_code_page(GetConsoleOutputCP()) { SetConsoleOutputCP(65001u); }
+    ~ConsoleUtf8Guard() {
+        std::cout.flush();
+        if (old_code_page != 0) { SetConsoleOutputCP(old_code_page); }
+    }
+};
+#endif
+
 namespace {
 
 int g_failed = 0;
@@ -197,6 +213,11 @@ void RunComparison()
 
 int main()
 {
+#ifdef _WIN32
+    // Windows 控制台默认按 GBK 解码，这里把输出代码页切到 UTF-8，
+    // 让中文标题和 PASS 说明在 cmd / PowerShell 下正常显示，退出时恢复原代码页。
+    ConsoleUtf8Guard console_guard;
+#endif
     std::cout << "==== 正确性：小数组（手写期望） ====\n";
     CheckCase("empty", {}, {});
     CheckCase("single", {7}, {7});
