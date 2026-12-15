@@ -370,6 +370,224 @@ MyLab/three_baseline/
 
 ---
 
+## 阶段 8：第二批三个任务启动 —— sort/InsertSort 基础版
+
+### 背景
+
+用户补充任务：在已有 QuickSort、MergeSort、OrderedSearch 三个的基础上，再补三个，最终 **Sort 三个 + Search 三个，共六个**。新任务统一放在 `MyLab/three_baseline/sort/` 和 `MyLab/three_baseline/search/` 下，每个任务仍是 `Makefile` + `code/`（头文件、实现、测试）。编译约定、测试要求与前面完全相同。
+
+### 用户 prompt（本段）
+
+读 `src/Sort/Baseline/src/InsertSort/InsertSort` 下的 `README.md` 和 `InsertSort.h`，理解单次插入和整体流程。接口是 `void InsertSort(int arr[], int len)`，照抄接口，在 `MyLab/three_baseline/sort/InsertSort/code` 里写 `InsertSort.cpp`：从第二个元素开始，取当前元素当 base，和左侧已排序区间从后往前比较，比 base 大的往后挪，找到位置后把 base 放进去。相等元素不往后挪，保证稳定。写完用一个小数组手推一遍插入过程，再告诉我实现要点和编译有没有警告。
+
+### AI 做的事情
+
+1. 读题面：`InsertSort/README.md` 与 `InsertSort.h`。
+   - 接口 `void InsertSort(int arr[], int len);`，头文件已带 `INSERT_SORT_H` 保护。
+   - README 任务 2 的扩展是**二分插入排序** `void BinaryInsertSort(vector<int>& arr)`——本段先不做，留到扩展段。
+   - 同目录还有 `ShellSort/`（希尔排序）题面，本段不涉及。
+2. 建 `MyLab/three_baseline/sort/InsertSort/code/InsertSort.h`，**逐字照抄**题面头文件（`diff` 无输出，byte-for-byte 一致）。
+3. 写 `InsertSort.cpp`：
+   - 外层 `for (i = 1; i < len; ++i)`，把 `arr[0..i-1]` 视为已排序。
+   - `base = arr[i]`，`j = i-1`；内层 `while (j >= 0 && arr[j] > base)` **严格大于**才 `arr[j+1] = arr[j]; --j;`，最后 `arr[j+1] = base`。
+   - 严格大于保证相等元素不右移 → **稳定**；`len <= 1` 时外层不进入，空数组/单元素自然安全。
+
+### 手推：`[5,2,4,6,1,3]`
+
+| 轮次 i | base | 比较与移动 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 2 | 5>2 → 5 右移 | `[2,5,4,6,1,3]` |
+| 2 | 4 | 5>4 右移，2≤4 停 → 插入到 2 后 | `[2,4,5,6,1,3]` |
+| 3 | 6 | 5≤6 停，原地 | `[2,4,5,6,1,3]` |
+| 4 | 1 | 6,5,4,2 依次右移，越过头部 | `[1,2,4,5,6,3]` |
+| 5 | 3 | 6,5,4 右移，2≤3 停 → 插入到 2 后 | `[1,2,3,4,5,6]` |
+
+比较次数 1+2+1+4+3 = 11 次，符合逆序对相关的最坏上界。
+
+### 结果
+
+- 零警告：`g++ -std=c++17 -Wall -Wextra -Wpedantic -O2` 编译 **0 warning**。
+- 正确性抽查：`[5,2,4,6,1,3]` → `[1,2,3,4,5,6]`；2000 组随机数组（n<50，值含负数）与 `std::sort` 对拍全过；空/单元素不崩。
+- 本段只交付基础实现（头文件 + `InsertSort.cpp`），`test.cpp`、扩展（二分插入）和 `Makefile` 按规则等下一段再做。
+
+---
+
+## 阶段 9：InsertSort 二分插入扩展 + 测试 + Makefile
+
+### 用户 prompt
+
+给 `InsertSort.cpp` 加扩展，按 README 任务 2 做二分插入排序：在 `InsertSort_ext.h` 里声明 `void BinaryInsertSort(std::vector<int>& arr)` 和一个比较次数计数器，在有序区间内用二分查找定位插入位置，再把元素整体后移。二分只减少比较次数，移动次数不变；相等的 key 要插在相等元素之后，保持稳定。
+
+然后写 `test.cpp`：正确性覆盖空数组、单元素、有序、逆序、重复、随机、大数组，小数组手写期望、大数组用 `std::sort` 算；再对比基础插入排序和二分插入排序在随机、有序、逆序数组上的比较次数，说明二分优化的是查找比较、没有改变移动次数。`Makefile` 写好 `make`、`make test`、`make clean`。
+
+### AI 做的事情
+
+1. 新建 `code/InsertSort_ext.h`（题面 `InsertSort.h` 保持逐字不动）：
+   - `extern long long InsertCompareCount;`（元素比较次数）、`extern long long InsertMoveCount;`（元素移动次数，右移和落位都算）。
+   - `void BinaryInsertSort(std::vector<int>& arr);`
+   - 两个计数器两版共用，保证对比实验同一口径。
+2. 改 `code/InsertSort.cpp`：
+   - 定义两个计数器；给基础版 `InsertSort` 补上计数：内层每次比较 `++InsertCompareCount`，右移 `++InsertMoveCount`，最后落位 `++InsertMoveCount`；循环因 `j<0` 退出时不补计比较（那是越界判断不是元素比较），因 `arr[j] <= base` 停下时补记一次（这次确实比较了）。
+   - `BinaryInsertSort`：对每个 `i`，在 `[0, i)` 上二分，区间取**半开 `[lo, hi)`**，`hi` 初值 `i`；`if (arr[mid] <= base) lo = mid + 1; else hi = mid;` → 结束时 `lo` 是**第一个 `> base` 的位置**（`upper_bound` 语义）。然后 `[lo, i)` 整体右移一格（`for (k = i; k > lo; --k) arr[k] = arr[k-1]`），`arr[lo] = base`。
+3. 写 `code/test.cpp`：
+   - `CheckCase`：小数组手写期望，基础版、二分版各验一次，再加 `[basic==binary]`。
+   - `CheckLarge`：`std::sort` 作预言机（n=100000 随机、n=50000 大量重复）。
+   - `CheckStability`：把 `(key, 原始下标)` 编码成一个 int（`key*4096 + idx`），排序后检查同 key 组内原始下标严格递增；同时验两版结果一致。
+   - `CostOf`：清零计数器后单独跑一版，取 `(比较, 移动)`；`RunComparison` 在随机/有序/逆序（n=2000）上对比并断言 `moves` 相等。
+4. 写 `Makefile`（与前面三个任务同风格，`DEPS` 含 `InsertSort_ext.h`）。
+
+### 遇到的问题
+
+1. **断言写错导致 1 个 FAIL**：最初把所有场景都断言成"二分比较次数 ≤ 基础版"，但**有序**数据上基础版内层第一次比较就停（提前终止），共约 n−1 次比较；二分版每轮固定做 ⌈log₂i⌉ 次，合计约 n·log n 次，反而更多（实测 1999 vs 17964）。这不是 bug，是插入排序"自适应"特性的体现。
+   - **处理**：改成如实断言——有序场景断言 `binary > basic` 并在输出里解释"基础版提前终止、二分固定 log 次"；随机/逆序断言 `binary < basic`。全部 46 项通过。
+
+### 测试结果
+
+- **46/46 全 PASS**：小数组 10 组 × 3 项（基础/二分/一致），大数组 2 组 × 2 项，稳定性 3 组 × 2 项，对比 3 组 × 2 项。
+- 比较/移动次数对比（n=2000）：
+
+  | 输入 | 基础 比较 | 二分 比较 | 基础 移动 | 二分 移动 |
+  | --- | --- | --- | --- | --- |
+  | 随机 | 1,022,991 | **19,166**（约 53× 少） | 1,022,996 | 1,022,996（相同） |
+  | 有序 | **1,999** | 17,964（约 9× 多） | 1,999 | 1,999（相同） |
+  | 逆序 | 1,999,000 | **19,953**（约 100× 少） | 2,000,999 | 2,000,999（相同） |
+
+  结论：二分插入把"查找比较"从 O(n²) 降到 O(n log n)，**移动次数逐项完全相同**（搬运量是 O(n²) 逆序对，二分管不到）；随机/逆序比较次数大降，但有序数据上基础版可提前终止、比较反而更少——所以二分插入只适合"比较昂贵、数据较乱"的场景。
+- 验证：零警告；二次 `make` 输出 `Nothing to be done`；`make clean` 删净 `build/`；无绝对路径。
+
+### InsertSort 最终文件结构
+```
+MyLab/three_baseline/sort/InsertSort/
+├── Makefile
+└── code/
+    ├── InsertSort.h          (与题面逐字一致)
+    ├── InsertSort_ext.h      (扩展：二分插入 / 比较与移动计数)
+    ├── InsertSort.cpp
+    └── test.cpp
+```
+
+---
+
+## 阶段 10：SequentialSearch 顺序查找 + 哨兵查找 + 测试 + Makefile
+
+### 用户 prompt
+
+读 `src/Search/Baseline/src/StaticSearch/SequentialSearch` 下的 `README.md` 和 `search.h`。接口在 `namespace yatds::search::sequential` 里，`SearchResult` 有 `found`、`index`、`comparisons` 三个字段，两个函数 `SequentialSearch` 和 `SentinelSequentialSearch`。在 `MyLab/three_baseline/search/SequentialSearch/code` 里写实现，头文件照抄不改。
+
+`SequentialSearch` 从表头逐个比较，找到返回下标，找不到返回 false。`SentinelSequentialSearch` 不能在传入的 const vector 上直接改，先拷贝一份，把 0 号位放成 key，从表尾往头扫；扫到就停。注意停在 0 号时要区分是原数组 0 号本来就是 key，还是哨兵，不能把哨兵当成命中。`comparisons` 如实累计关键字比较次数。
+
+写 `test.cpp`：正确性覆盖空、单元素、首尾、不存在、重复元素；小数组手算比较次数对拍两种查找；大数组对比两种查找的平均比较次数，并说明哨兵省掉的是每次循环的边界判断，如果 comparisons 只统计关键字比较，两者的关键字比较次数会接近，报告里会单独分析这一点。`Makefile` 写好 `make`、`make test`、`make clean`。
+
+### AI 做的事情
+
+1. 头文件 `search.h`：直接 `cp` 题面原文件（连末尾换行都一致，`diff` 无输出）。注意题面 README 里写的是 `int SequentialSearch(vector<int>&, int)` 返回下标，而 `search.h` 是 `SearchResult` 结构体版本——**以 `search.h` 为准**，README 的任务描述只作思路参考。
+2. 实现 `search.cpp`：
+   - **SequentialSearch**：`for i in [0,n)`，每轮先 `++comparisons` 再比 `data[i]==key`，命中返回 `{found=true,index=i}`；空表 0 次比较。
+   - **SentinelSequentialSearch**：
+     - 空表直接返回未命中（0 次比较，没法放哨兵）。
+     - **先**记 `origZeroIsKey = (data[0] == key)`，再拷贝 `buf = data`、`buf[0] = key`（不改入参）。
+     - `i` 从 `n-1` 向 0 扫，每轮只 `++comparisons` + `if(buf[i]==key) break`（无越界判断）。
+     - 停下后：`i>0` → 真实命中下标 `i`；`i==0` 且 `origZeroIsKey` → 真实命中下标 0；`i==0` 且非原命中 → 只是撞哨兵，`found` 保持 false。**比较次数照常算上撞哨兵那一次**（那也是一次真实的关键字比较）。
+3. 写 `test.cpp`：
+   - 小数组：11 组用例，每组对两种算法分别核对 `found/index/comparisons` 三字段的**手算期望**（含命中位置对应的 seq 比较 `p+1`、sentinel 比较 `n-last`）。
+   - 随机对拍：3000 组（n<30，含重复/负数），与**独立参考模型**（不是被测代码）比对命中与否、`index` 处值、比较次数。
+   - 大数组重复元素：n=50000、2000 次查询，只校验命中正确 + 下标处值正确（重复下两版命中不同副本是允许的）。
+   - 大数组平均比较：n=100000 随机排列、2000 次命中查询 + 2000 次未命中查询，打印两版平均关键字比较并断言"接近"与"未命中都恰为 n"。
+
+### 遇到的问题
+
+- 无编译警告、无逻辑错误，首次 `make test` 即 26/26 全过。
+- 一个**设计取舍**写进了测试与输出：重复元素下 `SequentialSearch` 命中**第一个**副本、`SentinelSequentialSearch` 从尾扫命中**最后一个**副本（例如 `[3,3,7,3]` 查 3：基础 index=0/1 次，哨兵 index=3/1 次）。两者都满足"`index` 处值==key"，测试不锁定具体副本，只校验该性质与比较次数。
+
+### 测试结果
+
+- **26/26 全 PASS**。
+- 大数组平均关键字比较次数（n=100000，各 2000 次查询）：
+
+  | 场景 | 顺序查找 | 哨兵查找 | 理论 |
+  | --- | --- | --- | --- |
+  | 命中 | 50309.7 | 49691.3 | (n+1)/2 = 50000.5 |
+  | 未命中 | 100000 | 100000 | n = 100000 |
+
+  结论：**只统计关键字比较时，两版几乎相同**（命中都在 (n+1)/2 附近，差异只是命中副本不同带来的抽样波动）。哨兵真正省的是每轮循环的**边界判断**（基础版每轮 2 次条件、哨兵每轮 1 次），而不是关键字比较次数——报告里会单独就"总条件判断 vs 关键字比较"做分析。
+- 验证：零警告；二次 `make` 输出 `Nothing to be done`；`make clean` 删净；无绝对路径。
+
+### SequentialSearch 最终文件结构
+```
+MyLab/three_baseline/search/SequentialSearch/
+├── Makefile
+└── code/
+    ├── search.h      (与题面逐字一致)
+    ├── search.cpp
+    └── test.cpp
+```
+
+---
+
+## 阶段 11：IndexedSequentialSearch 索引顺序表（分块）查找 + 测试 + Makefile
+
+### 用户 prompt
+
+读 `src/Search/Baseline/src/StaticSearch/IndexedSequentialSearch` 下的 `README.md` 和 `indexed_sequential_search.h`。接口是 `namespace yatds::search::indexed` 里的 `IndexedSequentialTable` 类，构造函数接收有序数组和 `block_size`，`Search` 返回 `SearchResult`。在 `MyLab/three_baseline/search/IndexedSequentialSearch/code` 里实现构造函数和 `Search`，头文件不改。
+
+构造时按 `block_size` 分块，每块记录最大关键字、起始位置、块长度；`Search` 先在索引表里顺序查找定位目标所在块，再在块内顺序比较，`comparisons` 累计索引比较和块内比较的次数。注意边界：空数组、`block_size` 为 0 或大于数组长度、最后一块不足 `block_size`、`key` 大于所有块的最大值、重复元素。
+
+写 `test.cpp`：正确性覆盖上述边界和普通命中/未命中；手算小数组的比较次数对拍；再对同一个有序数组试不同 `block_size`（比如 4、8、16、32、64），统计平均比较次数，观察块大小接近 `sqrt(n)` 时是不是比较划算。`Makefile` 写好 `make`、`make test`、`make clean`。
+
+### AI 做的事情
+
+1. 头文件：`cp` 题面原文件，`diff` 无输出（逐字节一致）。类里已有 `data_`、`index_` 和私有 `IndexEntry{max_key,start,length}`，只实现构造与 `Search`，不改声明。
+2. 构造函数：
+   - `data_ = data`；空表直接返回，索引表为空。
+   - **`block_size == 0` 视作"整表一块"**（否则无法切块，且不能死循环）；`block_size > n` 自然只切一块。
+   - `for (start = 0; start < n; start += block_size)`，`end = min(start+block_size, n)`，`length = end-start` —— **最后一块不足 `block_size` 时按实际长度记**。
+   - `max_key` 用**块内扫描求最大值**，而不是取块尾。题面要求"块内无序也可用"，扫描才能覆盖。
+3. `Search`：
+   - 第一步顺序扫索引表，`++comparisons` 后判 `index_[i].max_key >= key`，**第一个满足的块**就是候选块（`>=` 而非 `>`：等值元素在该块）。
+   - 若扫完都没有 `max_key >= key`（含索引为空），直接返回未命中——这就是"`key` 大于所有块最大值"的情况。
+   - 第二步块内从 `start` 顺序比较 `length` 次上限，命中即返回；`comparisons` 两类比较合并在同一个字段累计。
+   - 重复元素：块内顺序扫描返回**该块内第一个**匹配。
+4. `test.cpp`：
+   - `CheckCase`：手算 `found/index/comparisons` 三字段，覆盖空表、单元素（命中/区间内未命中/超过最大值）、`block_size=0`、`block_size>n`、题面样例 6 元素（首/块内空隙未命中/命中/第三块/尾/超上界）、最后一块不足（5 元素块大小 2）、重复元素、**块内无序**（构造时扫描求 max 才正确）。
+   - 随机正确性：n ∈ {0,1,2,5,17,40,97} × block_size ∈ {0,1,2,3,4,8,16,1000}，各 50 个随机 key，用 `std::lower_bound` 校验"命中判断 + 下标是首个匹配"。
+   - 块大小扫描：n=1024，`0..n-1`，逐个查全部 n 个元素，块大小 4/8/16/32/64，打印平均比较次数与理论值 `(b+1)/2+(s+1)/2`，断言最小值落在 `sqrt(n)=32`。
+
+### 遇到的问题
+
+1. **1 个编译警告**：`test.cpp` 里 `Join()` 定义但未使用（`-Wunused-function`，手算用例直接把数字打进 detail，用不到 Join）。删除该函数后零警告。
+2. **手算写错 1 处**：`block-inner-unordered-miss`（`{1,5,3|8,6,9|12,10,15}`，`block=3`，查 7）一开始写成 4 次比较。实际是：索引 1 次（块1 max=5 < 7）→ 2 次（块2 max=9 ≥ 7，定位）→ 块内 3 次（8、6、9 都不等于 7），共 **5** 次。改成 5 后通过。
+
+### 测试结果
+
+- **22/22 全 PASS**（19 项手算 + 1 项随机正确性 + 2 项块大小扫描断言）。
+- 块大小扫描（n=1024，查全部 1024 个元素）：
+
+  | block_size | 块数 b | 平均比较次数 | 理论 (b+1)/2+(s+1)/2 |
+  | --- | --- | --- | --- |
+  | 4 | 256 | 131 | 131 |
+  | 8 | 128 | 69 | 69 |
+  | 16 | 64 | 41 | 41 |
+  | **32** | **32** | **33** | 33 |
+  | 64 | 16 | 41 | 41 |
+
+  实测与理论**完全吻合**，最小值出现在 `block_size = 32 = sqrt(1024)`（33 次），两侧 16 / 64 都是 41 次——印证分块查找最优块大小是 `sqrt(n)`，此时 ASL ≈ `sqrt(n)+1`，介于顺序查找 O(n) 与二分查找 O(log n) 之间。
+- 验证：零警告；二次 `make` 输出 `Nothing to be done`；`make clean` 删净；无绝对路径。
+
+### IndexedSequentialSearch 最终文件结构
+```
+MyLab/three_baseline/search/IndexedSequentialSearch/
+├── Makefile
+└── code/
+    ├── indexed_sequential_search.h   (与题面逐字一致)
+    ├── indexed_sequential_search.cpp
+    └── test.cpp
+```
+
+---
+
 ## 待办（后续阶段）
 - [ ] 三个任务基础版 + 扩展 + 测试 + Makefile 均已就绪；如需补左/右边界、插入点（README 的二分变体）再加。
 - [ ] 用户若要求，可整理三个任务的实验报告素材（含本日志的对比数据）。
+- [x] 第二批：`sort/` 与 `search/` 下再补三个任务（共六个）。InsertSort（阶段 8/9）、SequentialSearch（阶段 10）、IndexedSequentialSearch（阶段 11）**全部完成**。至此 Sort 三个（QuickSort、MergeSort、InsertSort）+ Search 三个（OrderedSearch、SequentialSearch、IndexedSequentialSearch）共六个。
+  - 待办：旧的三个（QuickSort/MergeSort/OrderedSearch）在 `three_baseline/` 根下，新的三个在 `sort/`、`search/` 子目录下；若要求统一目录结构，可把旧三个迁进对应子目录或加说明。
+- [ ] 仓库根目录另有一份 `three_baseline/` 重复副本（untracked，与 `MyLab/three_baseline/` 内容相同，仅差 `评分标准.png`），已提醒用户，待确认后删除。
