@@ -20,6 +20,10 @@ class BinarySearchTree {
   SearchResult Search(int key) const;
   vector<int> InOrder() const;
 
+  // 只读统计接口（项目副本追加，供性能测评读取）。
+  int Height() const;      // 空树为 0，单节点为 1
+  int NodeCount() const;   // 节点总数
+
  private:
   struct Node {
     explicit Node(int value) : key(value) {}
@@ -31,6 +35,8 @@ class BinarySearchTree {
 
   bool Remove(unique_ptr<Node>& node, int key);
   void InOrder(const unique_ptr<Node>& node, vector<int>& output) const;
+  int Height(const unique_ptr<Node>& node) const;
+  int NodeCount(const unique_ptr<Node>& node) const;
 
   unique_ptr<Node> root_;
 };
@@ -41,6 +47,11 @@ class AVLTree {
   bool Remove(int key);
   SearchResult Search(int key) const;
   vector<int> InOrder() const;
+
+  // 只读统计接口（项目副本追加，供性能测评读取）。
+  int Height() const;                 // 空树为 0，单节点为 1
+  int NodeCount() const;              // 节点总数
+  long long RotationCount() const;    // 自构造以来累计执行的单次旋转次数
 
  private:
   struct Node {
@@ -61,8 +72,10 @@ class AVLTree {
   unique_ptr<Node> Insert(unique_ptr<Node> node, int key, bool& inserted);
   unique_ptr<Node> Remove(unique_ptr<Node> node, int key, bool& removed);
   void InOrder(const unique_ptr<Node>& node, vector<int>& output) const;
+  int NodeCount(const unique_ptr<Node>& node) const;
 
   unique_ptr<Node> root_;
+  long long rotation_count_ = 0;
 };
 
 }  // namespace yatds::search::tree
